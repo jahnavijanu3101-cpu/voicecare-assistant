@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>VoiceCare Assistant</title>
+<style>
+:root{font-family:Arial,sans-serif;color:#18243a;background:#f4f7fb}
+*{box-sizing:border-box} body{margin:0;padding:20px}
+main{max-width:760px;margin:0 auto;background:white;border-radius:22px;padding:24px;box-shadow:0 8px 28px #17243a12}
+h1{margin:0 0 8px;font-size:30px} .sub{color:#5c6880;margin:0 0 22px}
+label{font-weight:700;display:block;margin:16px 0 8px}
+select,input{width:100%;padding:14px;font-size:18px;border:1px solid #cbd4e1;border-radius:12px;background:white}
+button{font-size:18px;font-weight:700;border:0;border-radius:14px;padding:16px;cursor:pointer}
+.primary{background:#1557d5;color:white;width:100%;margin-top:14px}
+.secondary{background:#edf2fa;color:#18345c;margin:6px 6px 0 0}
+.mic{width:100%;min-height:90px;font-size:22px;background:#e7efff;color:#174db4;margin:16px 0}
+.status{background:#f0f4fa;border-radius:12px;padding:16px;min-height:64px;line-height:1.5}
+.card{border:1px solid #e0e6ef;border-radius:16px;padding:16px;margin-top:16px}
+.large{font-size:24px;font-weight:700}
+small{color:#66748a;line-height:1.5;display:block;margin-top:14px}
+#confirmArea{display:none} #reminders li{padding:8px 0;font-size:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>VoiceCare Assistant</h1>
+<p class="sub">A simple voice-first medicine reminder prototype for older adults.</p>
+<label for="language">Choose voice language</label>
+<select id="language">
+<option value="en-IN">English (India)</option>
+<option value="te-IN">Telugu</option>
+<option value="hi-IN">Hindi</option>
+<option value="ta-IN">Tamil</option>
+<option value="kn-IN">Kannada</option>
+<option value="ml-IN">Malayalam</option>
+</select>
+<button class="mic" id="mic">🎙 Tap and speak</button>
+<div class="status" id="status" aria-live="polite">Say: “Remind me to take my medicine at 8 PM.”</div>
+<div id="confirmArea" class="card">
+<p class="large" id="heard"></p>
+<p id="confirmText">Should I set this reminder?</p>
+<button class="primary" id="yes">Yes, set reminder</button>
+<button class="secondary" id="no">Cancel</button>
+</div>
+<div class="card">
+<h2>My reminders</h2>
+<ul id="reminders"><li>No reminders yet.</li></ul>
+<button class="secondary" id="clear">Clear reminders</button>
+</div>
+<small>This is a prototype, not a medical service. Browser speech recognition may require internet and may not support every language/browser. The app does not make payments or book appointments. Confirm medicines and schedules with a healthcare professional.</small>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+let pending=null, reminders=[];
+function say(text){
+  $('status').textContent=text;
+  if('speechSynthesis' in window){
+    speechSynthesis.cancel();
+    const u=new SpeechSynthesisUtterance(text);
+    u.lang=$('language').value; speechSynthesis.speak(u);
+  }
+}
+function parseReminder(text){
+  const t=text.toLowerCase();
+  const time=(text.match(/\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm)\b/i)||[]);
+  let timeText=time[0]||"the time you mentioned";
+  let med="your medicine";
+  const m=text.match(/(?:take|drink|use)\s+(?:my\s+)?(.+?)(?:\s+at\s+|\s+in\s+|\s+every\s+|$)/i);
+  if(m && m[1].trim()) med=m[1].trim();
+  if(!time[0] && /\b(8|eight)\s*(pm|p\.m\.)\b/i.test(t)) timeText="8 PM";
+  return {medicine:med,time:timeText,original:text};
+}
+function showPending(p){
+  pending=p; $('heard').textContent=`Reminder: ${p.medicine} — ${p.time}`;
+  $('confirmArea').style.display='block';
+  $('confirmText').textContent="Is this correct? Please confirm before saving.";
+  say(`I heard: ${p.medicine}, at ${p.time}. Should I set this reminder?`);
+}
+$('mic').onclick=()=>{
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){say("Voice recognition is not available in this browser. Please type your request below."); $('typed').focus();return;}
+  const r=new SR(); r.lang=$('language').value; r.interimResults=false; r.maxAlternatives=1;
+  $('status').textContent="Listening… Please speak clearly.";
+  r.onerror=()=>say("I could not hear that clearly. Please try again or type your request.");
+  r.onresult=e=>{const text=e.results[0][0].transcript; showPending(parseReminder(text));};
+  r.start();
+};
+const typed=document.createElement('input');
+typed.id='typed'; typed.placeholder='Or type: Remind me to take my medicine at 8 PM';
+typed.setAttribute('aria-label','Type a reminder request');
+$('mic').after(typed);
+$('yes').onclick=()=>{
+ if(!pending)return;
+ reminders.push(pending); pending=null; $('confirmArea').style.display='none';
+ render(); say("Your reminder has been saved in this prototype.");
+};
+$('no').onclick=()=>{pending=null;$('confirmArea').style.display='none';say("Okay, I cancelled that reminder.");};
+typed.addEventListener('keydown',e=>{if(e.key==='Enter'&&typed.value.trim()){showPending(parseReminder(typed.value.trim()));typed.value='';}});
+function render(){
+ $('reminders').innerHTML='';
+ reminders.forEach((r,i)=>{const li=document.createElement('li');li.textContent=`${r.medicine} — ${r.time}`;$('reminders').appendChild(li);});
+ if(!reminders.length)$('reminders').innerHTML='<li>No reminders yet.</li>';
+}
+$('clear').onclick=()=>{reminders=[];render();say("All prototype reminders cleared.");};
+</script>
+</body>
+</html>
